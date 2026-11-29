@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -63,6 +65,10 @@ class NotificationService {
     // ignore: deprecated_member_use
     _messaging.onTokenRefresh.listen((newToken) {
       debugPrint('[FCM] TOKEN BARU: $newToken');
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        saveTokenToFirestore(user.uid, newToken);
+      }
     });
 
     await _messaging.subscribeToTopic('kelas');
@@ -87,6 +93,20 @@ class NotificationService {
     }
   }
 
+  static Future<void> saveTokenToFirestore(String uid, [String? newToken]) async {
+    try {
+      // ignore: deprecated_member_use
+      final token = newToken ?? await _messaging.getToken();
+      if (token == null) return;
+
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'fcmToken': token,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('[FCM] Gagal menyimpan token: $e');
+    }
+  }
 
   static Future<void> _showForegroundNotification(RemoteMessage message) async {
     debugPrint('[FCM] Pesan FOREGROUND: ${message.notification?.title}');

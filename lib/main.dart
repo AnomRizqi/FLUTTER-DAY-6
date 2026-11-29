@@ -50,6 +50,7 @@ class AuthWrapper extends StatelessWidget {
         }
 
         if (snapshot.hasData) {
+          NotificationService.saveTokenToFirestore(snapshot.data!.uid);
           return UserInfoScreen(user: snapshot.data!);
         }
 
@@ -79,11 +80,17 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
+      final userCredential =
+          await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
 
+      if (userCredential.user != null) {
+        await NotificationService.saveTokenToFirestore(
+          userCredential.user!.uid,
+        );
+      }
     } on FirebaseAuthException catch (e) {
       setState(() {
         _errorMessage = e.message ?? 'Terjadi kesalahan saat login.';
