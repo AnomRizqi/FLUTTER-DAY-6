@@ -11,12 +11,18 @@ class NotificationDetailScreen extends StatelessWidget {
       ..remove('title')
       ..remove('body');
 
+    final isPromo = data['kategori'] == 'promo';
+
     return Scaffold(
       appBar: AppBar(title: const Text('Detail Notifikasi')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Icon(Icons.notifications_active, size: 80, color: Colors.orange),
+          Icon(
+            isPromo ? Icons.shopping_cart : Icons.notifications_active,
+            size: 80,
+            color: Colors.orange,
+          ),
           const SizedBox(height: 16),
           Text(
             data['title']?.toString() ?? '-',
