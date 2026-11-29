@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutterday6/firebase_options.dart';
+import 'package:flutterday6/notification_service.dart';
+import 'package:flutterday6/fcm_token_card.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -9,7 +12,11 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
   runApp(const MyApp());
+
+  await NotificationService.init();
 }
 
 class MyApp extends StatelessWidget {
@@ -19,6 +26,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Firebase Auth Simple',
+      navigatorKey: navigatorKey,
       theme: ThemeData(
         primarySwatch: Colors.blue,
       ),
@@ -76,7 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
         password: _passwordController.text.trim(),
       );
 
-          } on FirebaseAuthException catch (e) {
+    } on FirebaseAuthException catch (e) {
       setState(() {
         _errorMessage = e.message ?? 'Terjadi kesalahan saat login.';
       });
@@ -208,11 +216,47 @@ class UserInfoScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              ],
+              const SizedBox(height: 16),
+              const FcmTokenCard(),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  ElevatedButton(
+                    onPressed: () async {
+                      await FirebaseMessaging.instance
+                          .subscribeToTopic('kelas');
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Berhasil subscribe topic kelas'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Subscribe Kelas'),
+                  ),
+                  const SizedBox(width: 12),
+                  ElevatedButton(
+                    onPressed: () async {
+                      await FirebaseMessaging.instance
+                          .unsubscribeFromTopic('kelas');
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Berhasil unsubscribe topic kelas'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Unsubscribe Kelas'),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 }
-
