@@ -2,8 +2,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutterday6/api/api_service.dart';
 
-/// Halaman yang dibuka ketika notifikasi di-klik
-/// (dari notifikasi push maupun dari Kotak Masuk).
 class NotificationDetailScreen extends StatefulWidget {
   final Map<String, dynamic> data;
 
@@ -21,12 +19,9 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
     _markAsRead();
   }
 
-  /// [Materi 9] Backend mengirim "notification_id" di data payload.
-  /// Jika ada, beri tahu backend bahwa notifikasi ini sudah dibaca.
   Future<void> _markAsRead() async {
     final id = int.tryParse(widget.data['notification_id']?.toString() ?? '');
-    if (id == null) return; // notifikasi dari Postman / Firebase Console
-    // Jika app dibuka dari kondisi MATI, tunggu maks 5 detik sampai sesi Firebase pulih
+    if (id == null) return;
     if (FirebaseAuth.instance.currentUser == null) {
       await FirebaseAuth.instance
           .authStateChanges()
@@ -43,9 +38,11 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
+    final imageUrl = data['image']?.toString();
     final extraData = Map<String, dynamic>.from(data)
       ..remove('title')
       ..remove('body')
+      ..remove('image')
       ..remove('notification_id');
 
     final isPromo = data['kategori'] == 'promo';
@@ -72,6 +69,17 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
             style: const TextStyle(fontSize: 16),
             textAlign: TextAlign.center,
           ),
+          if (imageUrl != null && imageUrl.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ],
           const Divider(height: 32),
           const Text(
             'Data tambahan (data payload):',

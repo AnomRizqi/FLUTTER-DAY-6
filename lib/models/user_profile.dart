@@ -1,4 +1,3 @@
-/// Model data user dari backend (tabel `users` di MySQL).
 class UserProfile {
   final int id;
   final String email;
@@ -24,7 +23,6 @@ class UserProfile {
     this.lastLoginAt,
   });
 
-  /// JSON (Map) → objek Dart
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: json['id'] as int,
@@ -42,7 +40,6 @@ class UserProfile {
     );
   }
 
-  /// Profil dianggap lengkap jika NIM & prodi sudah diisi.
   bool get isComplete => nim != null && prodi != null;
 
   String get displayName => name ?? email;

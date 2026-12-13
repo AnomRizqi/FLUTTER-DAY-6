@@ -1,5 +1,3 @@
-// Unit test untuk model (parsing JSON dari API).
-// Jalankan: flutter test
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutterday6/models/app_notification.dart';
 import 'package:flutterday6/models/user_profile.dart';

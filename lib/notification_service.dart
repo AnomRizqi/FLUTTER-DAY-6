@@ -9,12 +9,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutterday6/api/api_service.dart';
 import 'package:flutterday6/firebase_options.dart';
 import 'package:flutterday6/notification_detail_screen.dart';
+import 'package:http/http.dart' as http;
 
-/// Kunci global Navigator, supaya kita bisa pindah halaman
-/// dari luar widget (misalnya saat notifikasi di-klik).
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-/// HANDLER BACKGROUND / TERMINATED
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -29,14 +27,11 @@ class NotificationService {
   static final FlutterLocalNotificationsPlugin _localNotif =
       FlutterLocalNotificationsPlugin();
 
-  /// [Materi 9] Siaran "ada pesan baru masuk saat aplikasi dibuka".
-  /// Dashboard mendengarkan stream ini untuk memperbarui badge kotak masuk.
   static final StreamController<RemoteMessage> _foregroundController =
       StreamController<RemoteMessage>.broadcast();
   static Stream<RemoteMessage> get onForegroundMessage =>
       _foregroundController.stream;
 
-  /// [Materi 9] Ambil FCM token HP ini (untuk didaftarkan ke backend).
   static Future<String?> getToken() async {
     try {
       // ignore: deprecated_member_use
@@ -55,7 +50,6 @@ class NotificationService {
   );
 
   static Future<void> init() async {
-    // 1. Minta izin notifikasi (Android 13+)
     final settings = await _messaging.requestPermission(
       alert: true,
       badge: true,
@@ -63,7 +57,6 @@ class NotificationService {
     );
     debugPrint('[FCM] Status izin: ${settings.authorizationStatus}');
 
-    // 2. Inisialisasi flutter_local_notifications + buat channel
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     await _localNotif.initialize(
       settings: const InitializationSettings(android: androidInit),
@@ -79,7 +72,6 @@ class NotificationService {
         >()
         ?.createNotificationChannel(_channel);
 
-    // 3. Ambil FCM Token & pantau perubahan token
     try {
       // ignore: deprecated_member_use
       final token = await _messaging.getToken();
@@ -90,7 +82,6 @@ class NotificationService {
     // ignore: deprecated_member_use
     _messaging.onTokenRefresh.listen((newToken) async {
       debugPrint('[FCM] TOKEN BARU: $newToken');
-      // [Materi 9] Token berganti → beri tahu backend (jika sedang login)
       if (FirebaseAuth.instance.currentUser != null) {
         try {
           await ApiService.registerDevice(newToken);
@@ -100,26 +91,21 @@ class NotificationService {
       }
     });
 
-    // 4. Subscribe ke topic "kelas"
     await _messaging.subscribeToTopic('kelas');
 
-    // 5. FOREGROUND: pesan masuk saat aplikasi sedang dibuka
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
 
-    // 6. BACKGROUND -> klik notifikasi -> aplikasi kembali terbuka
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       debugPrint('[FCM] Dibuka dari BACKGROUND');
       _openDetail(_messageToMap(message));
     });
 
-    // 7. TERMINATED -> klik notifikasi -> aplikasi dijalankan dari awal
     final initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) {
       debugPrint('[FCM] Dibuka dari kondisi MATI (terminated)');
       _openDetail(_messageToMap(initialMessage));
     }
 
-    // 8. Aplikasi dibuka dari notifikasi LOKAL saat app sudah mati
     final launchDetails = await _localNotif.getNotificationAppLaunchDetails();
     final payload = launchDetails?.notificationResponse?.payload;
     if ((launchDetails?.didNotificationLaunchApp ?? false) && payload != null) {
@@ -127,14 +113,44 @@ class NotificationService {
     }
   }
 
+  static String? _extractImageUrl(RemoteMessage message) {
+    return message.notification?.android?.imageUrl ??
+        message.notification?.apple?.imageUrl ??
+        message.data['image']?.toString();
+  }
+
   static Future<void> _showForegroundNotification(RemoteMessage message) async {
     debugPrint('[FCM] Pesan FOREGROUND: ${message.notification?.title}');
-    _foregroundController.add(message); // [Materi 9]
+    _foregroundController.add(message);
     final notification = message.notification;
     if (notification == null) return;
 
+    ByteArrayAndroidBitmap? bitmap;
+    BigPictureStyleInformation? bigPictureStyle;
+
+    final imageUrl = _extractImageUrl(message);
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      try {
+        final res = await http
+            .get(Uri.parse(imageUrl))
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+          bitmap = ByteArrayAndroidBitmap(res.bodyBytes);
+          bigPictureStyle = BigPictureStyleInformation(
+            bitmap,
+            largeIcon: bitmap,
+            hideExpandedLargeIcon: true,
+            contentTitle: notification.title,
+            summaryText: notification.body,
+          );
+        }
+      } catch (e) {
+        debugPrint('[FCM] Gagal mengunduh gambar notifikasi: $e');
+      }
+    }
+
     await _localNotif.show(
-      id: notification.hashCode,
+      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
       title: notification.title,
       body: notification.body,
       notificationDetails: NotificationDetails(
@@ -145,6 +161,8 @@ class NotificationService {
           importance: Importance.max,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+          largeIcon: bitmap,
+          styleInformation: bigPictureStyle,
         ),
       ),
       payload: jsonEncode(_messageToMap(message)),
@@ -152,9 +170,11 @@ class NotificationService {
   }
 
   static Map<String, dynamic> _messageToMap(RemoteMessage message) {
+    final imageUrl = _extractImageUrl(message);
     return {
       'title': message.notification?.title ?? '-',
       'body': message.notification?.body ?? '-',
+      if (imageUrl != null && imageUrl.isNotEmpty) 'image': imageUrl,
       ...message.data,
     };
   }

@@ -9,12 +9,6 @@ import 'package:flutterday6/notification_service.dart';
 import 'package:flutterday6/screens/inbox_screen.dart';
 import 'package:flutterday6/screens/profile_screen.dart';
 
-/// Dashboard setelah login (pengganti UserInfoScreen di materi 7).
-///
-/// Saat dibuka:
-///   1. POST /api/me/login     → user tercatat di MySQL, profil diambil
-///   2. POST /api/me/devices   → FCM token HP ini didaftarkan ke backend
-///   3. GET  /api/me/notifications?unread=1 → jumlah belum dibaca (badge)
 class DashboardScreen extends StatefulWidget {
   final User user;
 
@@ -33,7 +27,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _profileFuture = _syncWithBackend();
-    // Ada notifikasi masuk saat aplikasi dibuka → perbarui badge
     _messageSub =
         NotificationService.onForegroundMessage.listen((_) => _loadUnread());
   }
@@ -47,7 +40,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<UserProfile> _syncWithBackend() async {
     final profile = await ApiService.login();
 
-    // Daftarkan device. Jika gagal, profil tetap ditampilkan.
     try {
       final token = await NotificationService.getToken();
       if (token != null) await ApiService.registerDevice(token);
@@ -71,7 +63,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void _retry() => setState(() => _profileFuture = _syncWithBackend());
 
   Future<void> _logout() async {
-    // Hapus token dari backend dulu, baru signOut()
     try {
       final token = await NotificationService.getToken();
       if (token != null) await ApiService.unregisterDevice(token);

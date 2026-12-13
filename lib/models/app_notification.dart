@@ -1,4 +1,3 @@
-/// Model satu notifikasi di kotak masuk (GET /api/me/notifications).
 class AppNotification {
   final int id;
   final String title;
@@ -33,16 +32,15 @@ class AppNotification {
     );
   }
 
-  /// Format Map yang dipakai NotificationDetailScreen (sama seperti dari FCM).
   Map<String, dynamic> toDetailMap() => {
         'title': title,
         'body': body,
+        if (imageUrl != null && imageUrl!.isNotEmpty) 'image': imageUrl,
         ...data,
         'notification_id': id.toString(),
       };
 }
 
-/// Hasil GET /api/me/notifications: daftar + jumlah belum dibaca.
 class NotificationPage {
   final List<AppNotification> items;
   final int unreadCount;
