@@ -3,7 +3,6 @@ import 'package:flutterday6/api/api_service.dart';
 import 'package:flutterday6/models/app_notification.dart';
 import 'package:flutterday6/notification_detail_screen.dart';
 
-/// Kotak Masuk → GET /api/me/notifications
 class InboxScreen extends StatefulWidget {
   const InboxScreen({super.key});
 
@@ -112,6 +111,8 @@ class _InboxScreenState extends State<InboxScreen> {
                           separatorBuilder: (_, _) => const Divider(height: 1),
                           itemBuilder: (context, i) {
                             final n = items[i];
+                            final hasImage =
+                                n.imageUrl != null && n.imageUrl!.isNotEmpty;
                             return ListTile(
                               leading: CircleAvatar(
                                 backgroundColor: n.isRead
@@ -132,15 +133,37 @@ class _InboxScreenState extends State<InboxScreen> {
                                       : FontWeight.bold,
                                 ),
                               ),
-                              subtitle: Text(
-                                n.body,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    n.body,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _formatTime(n.createdAt),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              trailing: Text(
-                                _formatTime(n.createdAt),
-                                style: const TextStyle(fontSize: 12),
-                              ),
+                              trailing: hasImage
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.network(
+                                        n.imageUrl!,
+                                        width: 48,
+                                        height: 48,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) =>
+                                            const SizedBox.shrink(),
+                                      ),
+                                    )
+                                  : null,
                               onTap: () => _open(n),
                             );
                           },

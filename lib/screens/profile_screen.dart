@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutterday6/api/api_service.dart';
 import 'package:flutterday6/models/user_profile.dart';
 
-/// Halaman ubah profil → PUT /api/me
-/// Mengembalikan UserProfile terbaru lewat Navigator.pop jika berhasil disimpan.
 class ProfileScreen extends StatefulWidget {
   final UserProfile profile;
 
@@ -24,12 +22,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool _saving = false;
   String? _error;
-
-  /// Error per field dari server (422 / 409), contoh {"nim": "NIM sudah terdaftar"}
   Map<String, String> _serverErrors = {};
 
   Future<void> _save() async {
-    // 1. Validasi di sisi aplikasi dulu (hemat request)
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -38,7 +33,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _serverErrors = {};
     });
     try {
-      // 2. Kirim ke API
       final updated = await ApiService.updateProfile(
         name: _name.text.trim(),
         nim: _nim.text.trim(),
@@ -52,7 +46,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       Navigator.pop(context, updated);
     } on ApiException catch (e) {
-      // 3. Validasi di sisi server (misalnya NIM sudah dipakai orang lain)
       setState(() {
         _error = e.message;
         _serverErrors = e.fieldErrors;
