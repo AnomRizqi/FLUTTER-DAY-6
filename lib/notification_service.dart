@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutterday6/api/api_service.dart';
 import 'package:flutterday6/firebase_options.dart';
 import 'package:flutterday6/notification_detail_screen.dart';
+import 'package:flutterday6/screens/chat_room_screen.dart';
 import 'package:http/http.dart' as http;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -125,6 +126,9 @@ class NotificationService {
     final notification = message.notification;
     if (notification == null) return;
 
+    final isChat = message.data['type'] == 'chat';
+    if (isChat && message.data['chat_id'] == '${ChatRoomScreen.activeChatId}') return;
+
     ByteArrayAndroidBitmap? bitmap;
     BigPictureStyleInformation? bigPictureStyle;
 
@@ -150,7 +154,9 @@ class NotificationService {
     }
 
     await _localNotif.show(
-      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      id: isChat
+          ? 100000 + (int.tryParse('${message.data['chat_id']}') ?? 0)
+          : DateTime.now().millisecondsSinceEpoch ~/ 1000,
       title: notification.title,
       body: notification.body,
       notificationDetails: NotificationDetails(
@@ -181,11 +187,19 @@ class NotificationService {
 
   static void _openDetail(Map<String, dynamic> data) {
     void push() {
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (_) => NotificationDetailScreen(data: data),
-        ),
-      );
+      final Widget page;
+      if (data['type'] == 'chat') {
+        final chatId = int.parse('${data['chat_id']}');
+        if (ChatRoomScreen.activeChatId == chatId) return;
+        page = ChatRoomScreen(
+          chatId: chatId,
+          title: '${data['chat_title'] ?? data['title']}',
+          avatarSeed: int.tryParse('${data['sender_id']}') ?? chatId,
+        );
+      } else {
+        page = NotificationDetailScreen(data: data);
+      }
+      navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => page));
     }
 
     if (navigatorKey.currentState != null) {

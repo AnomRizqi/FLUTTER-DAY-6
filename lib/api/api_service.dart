@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutterday6/api/api_config.dart';
 import 'package:flutterday6/models/app_notification.dart';
+import 'package:flutterday6/models/chat.dart';
 import 'package:flutterday6/models/user_profile.dart';
 import 'package:http/http.dart' as http;
 
@@ -143,5 +144,59 @@ class ApiService {
 
   static Future<void> markAllAsRead() async {
     await _send('PATCH', '/me/notifications/read-all');
+  }
+
+  static Future<List<ChatUser>> getContacts({String search = ''}) async {
+    final query = search.isEmpty ? '' : '?search=${Uri.encodeQueryComponent(search)}';
+    final json = await _send('GET', '/me/contacts$query');
+    return (json['data'] as List)
+        .map((item) => ChatUser.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  static Future<ChatList> getChats() async {
+    final json = await _send('GET', '/me/chats');
+    final items = (json['data'] as List)
+        .map((item) => Conversation.fromJson(item as Map<String, dynamic>))
+        .toList();
+    return ChatList(items: items, totalUnread: json['total_unread'] as int? ?? 0);
+  }
+
+  static Future<Conversation> openChat(int userId) async {
+    final json = await _send('POST', '/me/chats', body: {'user_id': userId});
+    return Conversation.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  static Future<MessagePage> getMessages(int chatId, {int? afterId, int? beforeId}) async {
+    final params = <String>[
+      if (afterId != null) 'after_id=$afterId',
+      if (beforeId != null) 'before_id=$beforeId',
+    ];
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    final json = await _send('GET', '/me/chats/$chatId/messages$query');
+    return MessagePage(
+      messages: (json['data'] as List)
+          .map((item) => ChatMessage.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      deliveredUpTo: json['delivered_up_to'] as int? ?? 0,
+      readUpTo: json['read_up_to'] as int? ?? 0,
+      hasMore: json['has_more'] as bool? ?? false,
+      peer: json['peer'] == null
+          ? null
+          : ChatUser.fromJson(json['peer'] as Map<String, dynamic>),
+    );
+  }
+
+  static Future<ChatMessage> sendMessage(int chatId, String body, String clientId) async {
+    final json = await _send(
+      'POST',
+      '/me/chats/$chatId/messages',
+      body: {'body': body, 'client_id': clientId},
+    );
+    return ChatMessage.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  static Future<void> markChatRead(int chatId) async {
+    await _send('PATCH', '/me/chats/$chatId/read');
   }
 }
