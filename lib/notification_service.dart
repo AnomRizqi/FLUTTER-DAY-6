@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutterday6/api/api_service.dart';
 import 'package:flutterday6/firebase_options.dart';
 import 'package:flutterday6/notification_detail_screen.dart';
+import 'package:flutterday6/screens/chat_room_screen.dart';
+import 'package:http/http.dart' as http;
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -24,6 +27,21 @@ class NotificationService {
   static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
   static final FlutterLocalNotificationsPlugin _localNotif =
       FlutterLocalNotificationsPlugin();
+
+  static final StreamController<RemoteMessage> _foregroundController =
+      StreamController<RemoteMessage>.broadcast();
+  static Stream<RemoteMessage> get onForegroundMessage =>
+      _foregroundController.stream;
+
+  static Future<String?> getToken() async {
+    try {
+      // ignore: deprecated_member_use
+      return await _messaging.getToken();
+    } catch (e) {
+      debugPrint('[FCM] Gagal mengambil token: $e');
+      return null;
+    }
+  }
 
   static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
     'high_importance_channel',
@@ -63,11 +81,14 @@ class NotificationService {
       debugPrint('[FCM] Gagal mengambil token: $e');
     }
     // ignore: deprecated_member_use
-    _messaging.onTokenRefresh.listen((newToken) {
+    _messaging.onTokenRefresh.listen((newToken) async {
       debugPrint('[FCM] TOKEN BARU: $newToken');
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        saveTokenToFirestore(user.uid, newToken);
+      if (FirebaseAuth.instance.currentUser != null) {
+        try {
+          await ApiService.registerDevice(newToken);
+        } on ApiException catch (e) {
+          debugPrint('[API] Gagal memperbarui token: $e');
+        }
       }
     });
 
@@ -93,28 +114,49 @@ class NotificationService {
     }
   }
 
-  static Future<void> saveTokenToFirestore(String uid, [String? newToken]) async {
-    try {
-      // ignore: deprecated_member_use
-      final token = newToken ?? await _messaging.getToken();
-      if (token == null) return;
-
-      await FirebaseFirestore.instance.collection('users').doc(uid).set({
-        'fcmToken': token,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (e) {
-      debugPrint('[FCM] Gagal menyimpan token: $e');
-    }
+  static String? _extractImageUrl(RemoteMessage message) {
+    return message.notification?.android?.imageUrl ??
+        message.notification?.apple?.imageUrl ??
+        message.data['image']?.toString();
   }
 
   static Future<void> _showForegroundNotification(RemoteMessage message) async {
     debugPrint('[FCM] Pesan FOREGROUND: ${message.notification?.title}');
+    _foregroundController.add(message);
     final notification = message.notification;
     if (notification == null) return;
 
+    final isChat = message.data['type'] == 'chat';
+    if (isChat && message.data['chat_id'] == '${ChatRoomScreen.activeChatId}') return;
+
+    ByteArrayAndroidBitmap? bitmap;
+    BigPictureStyleInformation? bigPictureStyle;
+
+    final imageUrl = _extractImageUrl(message);
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      try {
+        final res = await http
+            .get(Uri.parse(imageUrl))
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+          bitmap = ByteArrayAndroidBitmap(res.bodyBytes);
+          bigPictureStyle = BigPictureStyleInformation(
+            bitmap,
+            largeIcon: bitmap,
+            hideExpandedLargeIcon: true,
+            contentTitle: notification.title,
+            summaryText: notification.body,
+          );
+        }
+      } catch (e) {
+        debugPrint('[FCM] Gagal mengunduh gambar notifikasi: $e');
+      }
+    }
+
     await _localNotif.show(
-      id: notification.hashCode,
+      id: isChat
+          ? 100000 + (int.tryParse('${message.data['chat_id']}') ?? 0)
+          : DateTime.now().millisecondsSinceEpoch ~/ 1000,
       title: notification.title,
       body: notification.body,
       notificationDetails: NotificationDetails(
@@ -125,6 +167,8 @@ class NotificationService {
           importance: Importance.max,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
+          largeIcon: bitmap,
+          styleInformation: bigPictureStyle,
         ),
       ),
       payload: jsonEncode(_messageToMap(message)),
@@ -132,20 +176,30 @@ class NotificationService {
   }
 
   static Map<String, dynamic> _messageToMap(RemoteMessage message) {
+    final imageUrl = _extractImageUrl(message);
     return {
       'title': message.notification?.title ?? '-',
       'body': message.notification?.body ?? '-',
+      if (imageUrl != null && imageUrl.isNotEmpty) 'image': imageUrl,
       ...message.data,
     };
   }
 
   static void _openDetail(Map<String, dynamic> data) {
     void push() {
-      navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (_) => NotificationDetailScreen(data: data),
-        ),
-      );
+      final Widget page;
+      if (data['type'] == 'chat') {
+        final chatId = int.parse('${data['chat_id']}');
+        if (ChatRoomScreen.activeChatId == chatId) return;
+        page = ChatRoomScreen(
+          chatId: chatId,
+          title: '${data['chat_title'] ?? data['title']}',
+          avatarSeed: int.tryParse('${data['sender_id']}') ?? chatId,
+        );
+      } else {
+        page = NotificationDetailScreen(data: data);
+      }
+      navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => page));
     }
 
     if (navigatorKey.currentState != null) {

@@ -1,15 +1,49 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutterday6/api/api_service.dart';
 
-class NotificationDetailScreen extends StatelessWidget {
+class NotificationDetailScreen extends StatefulWidget {
   final Map<String, dynamic> data;
 
   const NotificationDetailScreen({super.key, required this.data});
 
   @override
+  State<NotificationDetailScreen> createState() =>
+      _NotificationDetailScreenState();
+}
+
+class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _markAsRead();
+  }
+
+  Future<void> _markAsRead() async {
+    final id = int.tryParse(widget.data['notification_id']?.toString() ?? '');
+    if (id == null) return;
+    if (FirebaseAuth.instance.currentUser == null) {
+      await FirebaseAuth.instance
+          .authStateChanges()
+          .firstWhere((user) => user != null)
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
+    }
+    try {
+      await ApiService.markAsRead(id);
+    } on ApiException catch (e) {
+      debugPrint('[API] Gagal menandai dibaca: $e');
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final data = widget.data;
+    final imageUrl = data['image']?.toString();
     final extraData = Map<String, dynamic>.from(data)
       ..remove('title')
-      ..remove('body');
+      ..remove('body')
+      ..remove('image')
+      ..remove('notification_id');
 
     final isPromo = data['kategori'] == 'promo';
 
@@ -35,6 +69,17 @@ class NotificationDetailScreen extends StatelessWidget {
             style: const TextStyle(fontSize: 16),
             textAlign: TextAlign.center,
           ),
+          if (imageUrl != null && imageUrl.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ],
           const Divider(height: 32),
           const Text(
             'Data tambahan (data payload):',
