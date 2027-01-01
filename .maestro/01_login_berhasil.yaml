@@ -1,0 +1,36 @@
+appId: com.example.flutterfirebase
+name: Login berhasil masuk Dashboard
+env:
+  TEST_EMAIL: "akun-tes@example.com"
+  TEST_PASSWORD: "password-tes"
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+
+- extendedWaitUntil:
+    visible: "Login Firebase"
+    timeout: 15000
+
+- tapOn:
+    id: "input_email"
+- inputText: "${TEST_EMAIL}"
+
+- tapOn:
+    id: "input_password"
+- inputText: "${TEST_PASSWORD}"
+- hideKeyboard
+
+- tapOn:
+    id: "tombol_login"
+
+- extendedWaitUntil:
+    visible: "Dashboard"
+    timeout: 20000
+
+- extendedWaitUntil:
+    visible: "Statistik"
+    timeout: 15000
+
+- assertNotVisible: "Login Firebase"
