@@ -1,0 +1,16 @@
+appId: com.example.flutterfirebase
+name: Buka fitur Tracking Lari
+---
+- launchApp:
+    permissions:
+      all: allow
+
+- extendedWaitUntil:
+    visible: "Statistik"
+    timeout: 15000
+
+- tapOn: "(?s).*Lari.*"
+
+- extendedWaitUntil:
+    visible: "Siap lari?"
+    timeout: 15000
