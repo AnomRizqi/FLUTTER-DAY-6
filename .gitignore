@@ -43,3 +43,20 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Android lokal
+/android/.gradle/
+/android/local.properties
+/android/.kotlin/
+
+# Rahasia: jangan pernah di-commit
+key.properties
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+
+# Hasil build
+*.apk
+*.aab
